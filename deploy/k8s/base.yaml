@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cie
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cie-config
+  namespace: cie
+data:
+  KAFKA_ENABLED: "true"
+  LLM_PROVIDER: "openai"
+  LLM_MODEL: "gpt-4o-mini"
+  EMBEDDING_PROVIDER: "hf"
+  EMBEDDING_DIM: "384"
+---
+# Real values come from AWS Secrets Manager via External Secrets; this is the shape.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cie-secrets
+  namespace: cie
+type: Opaque
+stringData:
+  DATABASE_URL: "postgresql+psycopg://cie:CHANGE_ME@cie-db.xxxx.ap-south-1.rds.amazonaws.com:5432/cie"
+  REDIS_URL: "rediss://cie-redis.xxxx.cache.amazonaws.com:6379/0"
+  KAFKA_BOOTSTRAP: "boot-xxxx.c1.kafka-serverless.ap-south-1.amazonaws.com:9098"
+  OPENAI_API_KEY: "CHANGE_ME"

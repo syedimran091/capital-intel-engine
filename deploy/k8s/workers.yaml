@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cie-worker
+  namespace: cie
+  labels: { app: cie-worker }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: cie-worker } }
+  template:
+    metadata: { labels: { app: cie-worker } }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      terminationGracePeriodSeconds: 120 # let in-flight extractions finish
+      containers:
+        - name: worker
+          image: ACCOUNT.dkr.ecr.ap-south-1.amazonaws.com/cie:latest
+          command: ["celery", "-A", "app.worker", "worker", "-l", "info", "-Q", "ingest", "-c", "4"]
+          envFrom:
+            - configMapRef: { name: cie-config }
+            - secretRef: { name: cie-secrets }
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { cpu: "2", memory: 2Gi }
+---
+# Scale workers on queue depth instead of CPU (KEDA reads the Redis list length).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: cie-worker
+  namespace: cie
+spec:
+  scaleTargetRef: { name: cie-worker }
+  minReplicaCount: 1
+  maxReplicaCount: 20
+  triggers:
+    - type: redis
+      metadata:
+        address: cie-redis.xxxx.cache.amazonaws.com:6379
+        enableTLS: "true"
+        listName: ingest
+        listLength: "25"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cie-consumer
+  namespace: cie
+  labels: { app: cie-consumer }
+spec:
+  replicas: 1 # one per topic partition at most; raise with partitions
+  selector: { matchLabels: { app: cie-consumer } }
+  template:
+    metadata: { labels: { app: cie-consumer } }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      containers:
+        - name: consumer
+          image: ACCOUNT.dkr.ecr.ap-south-1.amazonaws.com/cie:latest
+          command: ["python", "-m", "app.events"]
+          envFrom:
+            - configMapRef: { name: cie-config }
+            - secretRef: { name: cie-secrets }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: 500m, memory: 512Mi }
