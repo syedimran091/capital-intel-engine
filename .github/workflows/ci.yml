@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
-      - run: pip install ".[dev]"
+      - run: pip install -e ".[dev]"
       - run: ruff check .
       - name: pytest (${{ matrix.db }})
         env:
@@ -30,7 +30,8 @@ jobs:
 
   image:
     needs: test
-    if: github.ref == 'refs/heads/main'
+    # needs an AWS account: set the repo variable AWS_DEPLOY_ENABLED=true and the role secret to turn it on
+    if: github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     permissions: { id-token: write, contents: read }
     steps:
